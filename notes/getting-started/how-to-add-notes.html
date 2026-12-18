@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to add notes to this site</title>
+  <meta name="description" content="A short guide to adding, organizing and sharing notes on this site.">
+  <style>
+    body {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 48px 20px 80px;
+      font: 17px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: #1d1d1b;
+      background: #fdfcf9;
+    }
+    a { color: #2f5d8a; }
+    h1 { line-height: 1.2; }
+    code { background: #eeece6; padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+    pre { background: #eeece6; padding: 12px 14px; border-radius: 8px; overflow-x: auto; }
+    pre code { background: none; padding: 0; }
+    .back { font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <p class="back"><a href="../../">← All notes</a></p>
+
+  <h1>How to add notes to this site</h1>
+
+  <p>Each note is a single HTML file inside the <code>notes/</code> folder.
+  The home page lists every note automatically, so you never edit it by hand.</p>
+
+  <h2>1. Put the file in a subject folder</h2>
+  <p>The folder name becomes the subject heading on the home page:</p>
+<pre><code>notes/
+  calculus/
+    limits.html
+    derivatives.html
+  physics/
+    newtons-laws.html</code></pre>
+
+  <h2>2. Give it a title and summary</h2>
+  <p>The home page uses the page's <code>&lt;title&gt;</code> and, if present, its description:</p>
+<pre><code>&lt;title&gt;Limits and continuity&lt;/title&gt;
+&lt;meta name="description" content="Definitions, examples and practice problems."&gt;</code></pre>
+
+  <h2>3. Push it to GitHub</h2>
+<pre><code>git add notes
+git commit -m "Add limits note"
+git push</code></pre>
+  <p>About a minute later the note is live and listed on the home page.</p>
+
+  <h2>4. Share the link</h2>
+  <p>Every note has its own address, for example
+  <code>https://hashfr.github.io/TSU-materials/notes/calculus/limits.html</code>.
+  Anyone with the link can open it, with no account needed.</p>
+
+  <p><strong>Remember:</strong> the site is public. Don't upload anything private.</p>
+</body>
+</html>
