@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upload a note · TSU Materials</title>
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="assets/site.css">
+  <style>
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px;
+      margin-top: 24px;
+    }
+    .card h2 { font-size: 1.1rem; margin: 0 0 8px; }
+    .card p { margin: 0 0 12px; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    ol.steps { margin: 0 0 16px; padding-left: 22px; }
+    ol.steps li + li { margin-top: 4px; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .row > input { flex: 1 1 260px; }
+    label.check { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; color: var(--muted); margin-top: 10px; }
+    .msg { margin-top: 10px; font-size: 0.9rem; }
+    .msg.err { color: var(--err); }
+    .msg.ok { color: var(--ok); }
+    .connected { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 0.9rem; color: var(--muted); }
+    .connected button { padding: 6px 12px; font-size: 0.85rem; }
+
+    .drop {
+      display: block;
+      border: 2px dashed var(--line);
+      border-radius: 12px;
+      padding: 36px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .drop.over, .drop:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .drop strong { color: var(--accent); }
+    .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+    .field { margin-top: 18px; }
+    .field > span { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; }
+    .field small { display: block; color: var(--muted); margin-top: 4px; }
+
+    .file-row { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+    .file-row + .file-row { margin-top: 8px; }
+    .file-title { font-weight: 600; }
+    .file-meta { color: var(--muted); font-size: 0.85rem; margin: 2px 0 8px; }
+    .name-wrap { display: flex; align-items: center; gap: 6px; }
+    .name-wrap span { color: var(--muted); font-size: 0.9rem; }
+    .file-row .remove { padding: 4px 10px; font-size: 0.8rem; margin-left: auto; }
+
+    .actions { margin-top: 20px; display: flex; gap: 10px; }
+
+    .result { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+    .result + .result { margin-top: 8px; }
+    .result a { word-break: break-all; }
+    .result .status { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+    .result .status.ok { color: var(--ok); }
+    .result .status.err { color: var(--err); }
+    .result .row { margin-top: 8px; }
+    .result button { padding: 6px 12px; font-size: 0.85rem; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Upload a note</h1>
+        <p>Drop in an HTML file and get a link you can share.</p>
+      </div>
+      <a class="top-link" href="./">← All notes</a>
+    </header>
+
+    <!-- Step 1: connect (only needed once per device) -->
+    <div class="card" id="connect-card" hidden>
+      <h2>Connect to GitHub</h2>
+      <p class="muted">Uploading needs a GitHub access key that can only change this site. You set it up once per device.</p>
+      <ol class="steps">
+        <li>Open <a id="token-link" target="_blank" rel="noopener">GitHub’s new-key page</a>. Sign in if asked.</li>
+        <li>Name it anything, for example “Notes uploader”, and pick an expiration.</li>
+        <li>Under <strong>Repository access</strong>, choose <strong>Only select repositories</strong> and select <strong>TSU-materials</strong>.</li>
+        <li>Under <strong>Permissions → Repository permissions</strong>, set <strong>Contents</strong> to <strong>Read and write</strong>.</li>
+        <li>Click <strong>Generate token</strong>, copy it, and paste it below.</li>
+      </ol>
+      <div class="row">
+        <input type="password" id="token" placeholder="github_pat_…" autocomplete="off" spellcheck="false" aria-label="GitHub access key">
+        <button id="connect-btn">Connect</button>
+      </div>
+      <label class="check"><input type="checkbox" id="remember" checked> Remember on this device</label>
+      <div class="msg" id="connect-msg" role="status"></div>
+    </div>
+
+    <!-- Step 2: upload -->
+    <div id="upload-area" hidden>
+      <div class="card connected">
+        <span id="connected-text">Connected to GitHub.</span>
+        <button class="secondary" id="disconnect-btn">Disconnect</button>
+      </div>
+
+      <div class="card">
+        <label class="drop" id="drop">
+          <input type="file" id="file-input" accept=".html,.htm,text/html" multiple>
+          <div><strong>Choose HTML files</strong> or drag them here</div>
+          <div class="muted">You can add several at once.</div>
+        </label>
+
+        <div id="selected" hidden>
+          <div class="field">
+            <span>Files</span>
+            <div id="file-list"></div>
+          </div>
+
+          <div class="field">
+            <span>Subject folder (optional)</span>
+            <input type="text" id="subject" list="subjects" placeholder="e.g. calculus" autocomplete="off">
+            <datalist id="subjects"></datalist>
+            <small>Groups notes under a heading on the home page. Leave empty for “General”.</small>
+          </div>
+
+          <div class="actions">
+            <button id="upload-btn">Upload and get link</button>
+            <button class="secondary" id="clear-btn">Clear</button>
+          </div>
+          <div class="msg" id="upload-msg" role="status"></div>
+        </div>
+      </div>
+
+      <div class="card" id="results-card" hidden>
+        <h2>Your links</h2>
+        <p class="muted">New notes take about a minute to go live. The status updates by itself.</p>
+        <div id="results"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const OWNER = 'HasHfr';
+    const REPO = 'TSU-materials';
+    const BRANCH = 'main';
+    const SITE = 'https://hashfr.github.io/TSU-materials/';
+    const KEY = 'tsu-notes-github-token';
+    const API = 'https://api.github.com';
+
+    const $ = id => document.getElementById(id);
+    let token = sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || '';
+    let picked = []; // { file, text, title, nameInput }
+
+    $('token-link').href = 'https://github.com/settings/personal-access-tokens/new'
+      + '?name=' + encodeURIComponent('Notes uploader')
+      + '&description=' + encodeURIComponent('Upload notes to ' + OWNER + '/' + REPO)
+      + '&target_name=' + encodeURIComponent(OWNER)
+      + '&contents=write';
+
+    // ---------- GitHub API ----------
+    function api(path, options = {}) {
+      return fetch(API + path, {
+        ...options,
+        headers: {
+          'Accept': 'application/vnd.github+json',
+          'Authorization': 'Bearer ' + token,
+          'X-GitHub-Api-Version': '2022-11-28',
+          ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        },
+      });
+    }
+
+    function encodePath(path) {
+      return path.split('/').map(encodeURIComponent).join('/');
+    }
+
+    function toBase64(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      }
+      return btoa(bin);
+    }
+
+    // ---------- Connect ----------
+    function showState() {
+      $('connect-card').hidden = !!token;
+      $('upload-area').hidden = !token;
+      if (token) loadSubjects();
+    }
+
+    async function connect() {
+      const value = $('token').value.trim();
+      const msg = $('connect-msg');
+      msg.className = 'msg';
+      if (!value) { msg.textContent = 'Paste your access key first.'; msg.classList.add('err'); return; }
+      $('connect-btn').disabled = true;
+      msg.textContent = 'Checking…';
+      token = value;
+      try {
+        const res = await api(`/repos/${OWNER}/${REPO}`);
+        if (res.status === 401) throw new Error('GitHub did not accept this key. Check that you copied all of it.');
+        if (res.status === 404) throw new Error('This key cannot see the TSU-materials repository. Make sure you selected it under Repository access.');
+        if (!res.ok) throw new Error('GitHub returned an error (' + res.status + '). Try again in a moment.');
+        (($('remember').checked) ? localStorage : sessionStorage).setItem(KEY, token);
+        $('token').value = '';
+        msg.textContent = '';
+        showState();
+      } catch (e) {
+        token = '';
+        msg.textContent = e.message.startsWith('Failed to fetch') ? 'Could not reach GitHub. Check your connection.' : e.message;
+        msg.classList.add('err');
+      } finally {
+        $('connect-btn').disabled = false;
+      }
+    }
+
+    function disconnect() {
+      localStorage.removeItem(KEY);
+      sessionStorage.removeItem(KEY);
+      token = '';
+      showState();
+    }
+
+    $('connect-btn').addEventListener('click', connect);
+    $('token').addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
+    $('disconnect-btn').addEventListener('click', disconnect);
+
+    // ---------- Subjects ----------
+    async function loadSubjects() {
+      try {
+        const res = await fetch('notes.json', { cache: 'no-store' });
+        if (!res.ok) return;
+        const notes = await res.json();
+        const folders = [...new Set(notes
+          .map(n => n.path.split('/'))
+          .filter(parts => parts.length > 2)
+          .map(parts => decodeURIComponent(parts[1])))].sort();
+        $('subjects').replaceChildren(...folders.map(f => Object.assign(document.createElement('option'), { value: f })));
+      } catch { /* suggestions are optional */ }
+    }
+
+    // ---------- Picking files ----------
+    function slug(text) {
+      return text.normalize('NFC').toLowerCase()
+        .replace(/[^\p{L}\p{N}_-]+/gu, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '');
+    }
+
+    function titleOf(text) {
+      const m = text.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      if (!m) return '';
+      const div = document.createElement('div');
+      div.innerHTML = m[1];
+      return div.textContent.replace(/\s+/g, ' ').trim();
+    }
+
+    async function addFiles(fileList) {
+      const msg = $('upload-msg');
+      msg.textContent = ''; msg.className = 'msg';
+      for (const file of fileList) {
+        if (!/\.html?$/i.test(file.name)) {
+          msg.textContent = `Skipped “${file.name}”: only .html files can be uploaded.`;
+          msg.classList.add('err');
+          continue;
+        }
+        const text = await file.text();
+        picked.push({ file, text, title: titleOf(text), base: slug(file.name.replace(/\.html?$/i, '')) || 'note-' + Date.now() });
+      }
+      renderPicked();
+    }
+
+    function renderPicked() {
+      const list = $('file-list');
+      list.replaceChildren();
+      picked.forEach((p, i) => {
+        const row = document.createElement('div');
+        row.className = 'file-row';
+
+        const head = document.createElement('div');
+        head.className = 'row';
+        const title = document.createElement('div');
+        title.className = 'file-title';
+        title.textContent = p.title || p.file.name;
+        const remove = document.createElement('button');
+        remove.className = 'secondary remove';
+        remove.textContent = 'Remove';
+        remove.addEventListener('click', () => { picked.splice(i, 1); renderPicked(); });
+        head.append(title, remove);
+
+        const meta = document.createElement('div');
+        meta.className = 'file-meta';
+        meta.textContent = `${p.file.name} · ${(p.file.size / 1024).toFixed(1)} KB` + (p.title ? '' : ' · no <title> found, the file name will be used');
+
+        const wrap = document.createElement('label');
+        wrap.className = 'name-wrap';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = p.base;
+        input.setAttribute('aria-label', 'Link name for ' + p.file.name);
+        input.addEventListener('input', () => { p.base = input.value; });
+        const ext = document.createElement('span');
+        ext.textContent = '.html';
+        wrap.append(input, ext);
+
+        row.append(head, meta, wrap);
+        list.append(row);
+      });
+      $('selected').hidden = picked.length === 0;
+    }
+
+    const drop = $('drop');
+    $('file-input').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+    ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+    $('clear-btn').addEventListener('click', () => { picked = []; renderPicked(); $('upload-msg').textContent = ''; });
+
+    // ---------- Uploading ----------
+    async function uploadOne(p, folder) {
+      const name = slug(p.base) || 'note-' + Date.now();
+      const path = 'notes/' + (folder ? folder + '/' : '') + name + '.html';
+      const enc = encodePath(path);
+
+      const existing = await api(`/repos/${OWNER}/${REPO}/contents/${enc}?ref=${BRANCH}`);
+      let sha;
+      if (existing.ok) {
+        sha = (await existing.json()).sha;
+        if (!confirm(`A note called “${path}” already exists.\n\nReplace it with “${p.file.name}”?`)) return null;
+      } else if (existing.status === 401) {
+        throw new Error('Your GitHub key has expired or was removed. Disconnect and connect again with a new key.');
+      }
+
+      const res = await api(`/repos/${OWNER}/${REPO}/contents/${enc}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          message: (sha ? 'Update ' : 'Add ') + path,
+          content: toBase64(await p.file.arrayBuffer()),
+          branch: BRANCH,
+          ...(sha ? { sha } : {}),
+        }),
+      });
+      if (res.status === 401) throw new Error('Your GitHub key has expired or was removed. Disconnect and connect again with a new key.');
+      if (res.status === 403 || res.status === 404) throw new Error('Your GitHub key is not allowed to upload. Make sure Contents is set to “Read and write” for TSU-materials.');
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error('GitHub refused the upload: ' + (body.message || res.status));
+      }
+      return { url: SITE + enc, title: p.title || name, text: p.text, replaced: !!sha };
+    }
+
+    function addResult(r) {
+      $('results-card').hidden = false;
+      const box = document.createElement('div');
+      box.className = 'result';
+      const title = document.createElement('div');
+      title.className = 'file-title';
+      title.textContent = r.title;
+      const link = document.createElement('a');
+      link.href = r.url; link.target = '_blank'; link.rel = 'noopener';
+      link.textContent = decodeURI(r.url);
+      const status = document.createElement('div');
+      status.className = 'status';
+      status.textContent = r.replaced ? 'Updated. Publishing the new version…' : 'Uploaded. Publishing…';
+
+      const row = document.createElement('div');
+      row.className = 'row';
+      const copy = document.createElement('button');
+      copy.className = 'secondary';
+      copy.textContent = 'Copy link';
+      copy.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(r.url); copy.textContent = 'Copied'; }
+        catch { prompt('Copy this link:', r.url); }
+        setTimeout(() => { copy.textContent = 'Copy link'; }, 1500);
+      });
+      row.append(copy);
+      if (navigator.share) {
+        const share = document.createElement('button');
+        share.className = 'secondary';
+        share.textContent = 'Share…';
+        share.addEventListener('click', () => navigator.share({ title: r.title, url: r.url }).catch(() => {}));
+        row.append(share);
+      }
+
+      box.append(title, link, status, row);
+      $('results').prepend(box);
+      waitUntilLive(r, status);
+    }
+
+    async function waitUntilLive(r, status) {
+      const started = Date.now();
+      while (Date.now() - started < 4 * 60 * 1000) {
+        await new Promise(res => setTimeout(res, 6000));
+        try {
+          const res = await fetch(r.url + '?v=' + Date.now(), { cache: 'no-store' });
+          if (res.ok && (await res.text()) === r.text) {
+            status.textContent = 'Live. Anyone with the link can open it.';
+            status.className = 'status ok';
+            return;
+          }
+        } catch { /* keep waiting */ }
+        const secs = Math.round((Date.now() - started) / 1000);
+        status.textContent = (r.replaced ? 'Updated. Publishing the new version… ' : 'Uploaded. Publishing… ') + secs + 's';
+      }
+      status.textContent = 'Uploaded. Publishing is taking longer than usual, so try the link again in a minute or two.';
+    }
+
+    $('upload-btn').addEventListener('click', async () => {
+      if (!picked.length) return;
+      const folder = slug($('subject').value);
+      const msg = $('upload-msg');
+      msg.className = 'msg'; msg.textContent = 'Uploading…';
+      $('upload-btn').disabled = true;
+      const remaining = [];
+      let done = 0;
+      for (const p of picked) {
+        try {
+          const r = await uploadOne(p, folder);
+          if (r) { addResult(r); done++; }
+        } catch (e) {
+          remaining.push(p);
+          msg.textContent = e.message.startsWith('Failed to fetch') ? 'Could not reach GitHub. Check your connection and try again.' : e.message;
+          msg.classList.add('err');
+        }
+      }
+      picked = remaining;
+      renderPicked();
+      if (!remaining.length) { msg.textContent = done ? '' : 'Nothing was uploaded.'; }
+      $('upload-btn').disabled = false;
+    });
+
+    showState();
+  </script>
+</body>
+</html>
